@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Expense Splitter</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 420px; margin: 40px auto; padding: 0 15px; background: #f4f4f9; }
+        .box { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        h2 { margin-top: 0; font-size: 1.2rem; }
+        label { display: block; margin-top: 10px; font-size: 0.9rem; }
+        input { width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box; }
+        button { width: 100%; padding: 10px; margin-top: 15px; background: #4f46e5; color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #4338ca; }
+        .receipt { font-family: monospace; line-height: 1.6; }
+        .note { padding: 10px; border-radius: 5px; margin-top: 10px; font-weight: bold; text-align: center; }
+        .good { background: #d1fae5; color: #065f46; }
+        .over { background: #fee2e2; color: #991b1b; }
+    </style>
+</head>
+<body>
+
+    <div class="box">
+        <h2>Smart Expense Splitter</h2>
+        <form id="form">
+            <label>Event Name <input type="text" id="event_name" value="Team Dinner"></label>
+            <label>Base Bill ($) <input type="number" min="0" step="0.01" id="total_bill" value="120" required></label>
+            <label>Tax (%) <input type="number" min="0" step="0.01" id="tax_percent" value="10" required></label>
+            <label>Tip (%) <input type="number" min="0" step="0.01" id="tip_percent" value="15" required></label>
+            <label>Number of People <input type="number" min="1" step="1" id="num_people" value="3" required></label>
+            <label>Budget per Person ($) <input type="number" min="0" step="0.01" id="budget_limit" value="50" required></label>
+            <button type="submit">Calculate</button>
+        </form>
+    </div>
+
+    <div class="box receipt" id="output" style="display:none;"></div>
+
+    <script>
+        const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) =>
+            ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+        document.getElementById('form').onsubmit = async (e) => {
+            e.preventDefault();
+            const out = document.getElementById('output');
+            const ids = ['event_name', 'total_bill', 'tax_percent', 'tip_percent', 'num_people', 'budget_limit'];
+            const body = Object.fromEntries(ids.map((id) => [id, document.getElementById(id).value]));
+
+            try {
+                const res = await fetch('/calculate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const data = await res.json();
+                out.style.display = 'block';
+
+                if (!data.success) {
+                    out.innerHTML = `<div class="note over">${escapeHtml(data.error)}</div>`;
+                    return;
+                }
+
+                out.innerHTML = `
+                    <strong>RECEIPT: ${escapeHtml(data.event_name)}</strong><br>
+                    Base Bill: $${data.total_bill.toFixed(2)}<br>
+                    Tax (${data.tax_percent}%): $${data.tax_amount.toFixed(2)}<br>
+                    Tip (${data.tip_percent}%): $${data.tip_amount.toFixed(2)}<br>
+                    <hr>
+                    <strong>GRAND TOTAL: $${data.grand_total.toFixed(2)}</strong><br>
+                    <strong>EACH PAYS: $${data.cost_per_person.toFixed(2)}</strong>
+                    <div class="note ${data.is_within_budget ? 'good' : 'over'}">${escapeHtml(data.budget_note)}</div>
+                `;
+            } catch {
+                out.style.display = 'block';
+                out.innerHTML = '<div class="note over">Could not reach the server.</div>';
+            }
+        };
+    </script>
+
+</body>
+</html>
